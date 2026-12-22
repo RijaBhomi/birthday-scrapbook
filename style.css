@@ -470,12 +470,22 @@ p, h1, h2, h3 {
   justify-content: center;
   position: relative;
   margin: 0 auto;
+  touch-action: manipulation;
 }
 
 /* The element StPageFlip mounts into */
 .flip-book {
   margin: 0 auto;
-  filter: drop-shadow(0 8px 18px rgba(35, 24, 18, 0.22)) drop-shadow(0 28px 55px rgba(35, 24, 18, 0.22));
+  /* Keep shadow subtle; heavy filters can lag on mobile during page flips */
+  filter: drop-shadow(0 10px 24px rgba(35, 24, 18, 0.22));
+}
+
+@media (max-width: 900px) {
+  .flip-book {
+    /* Avoid expensive filter repaint during touch flips on mobile */
+    filter: none;
+    box-shadow: 0 10px 28px rgba(35, 24, 18, 0.2), 0 2px 8px rgba(35, 24, 18, 0.12);
+  }
 }
 
 /* Individual page styling (StPageFlip wraps content) */
@@ -500,6 +510,9 @@ p, h1, h2, h3 {
   user-select: none;
   -webkit-user-drag: none;
   pointer-events: none;
+  /* Reduce paint cost on mobile */
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 /* Subtle paper/gutter overlay to enhance realism without altering art */

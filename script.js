@@ -79,8 +79,8 @@
     const single = isMobileLayout();
 
     // Leave a little breathing room
-    const padW = single ? 16 : 24;
-    const padH = 16;
+    const padW = single ? 12 : 24;
+    const padH = 12;
     const availW = Math.max(240, viewportW - padW);
     const availH = Math.max(300, viewportH - padH);
 
@@ -165,11 +165,12 @@
       img.src = page.src;
       img.alt = page.alt;
       img.draggable = false;
-      img.loading = index < 3 ? 'eager' : 'lazy';
+      img.loading = index < 2 ? 'eager' : 'lazy';
       img.decoding = 'async';
       // Preserve aspect ratio; object-fit: contain is handled in CSS.
-      img.setAttribute('width', '1049');
-      img.setAttribute('height', '1489');
+      // Intrinsic size matches the rendered page images.
+      img.setAttribute('width', '839');
+      img.setAttribute('height', '1191');
 
       content.appendChild(img);
       pageEl.appendChild(content);
@@ -182,6 +183,7 @@
   // ------------------------------------------------------------
   function initPageFlip() {
     const size = getBookSize();
+    const mobile = size.single;
 
     // Destroy existing instance if any (for resize/rebuild)
     if (pageFlip) {
@@ -207,19 +209,20 @@
 
       // Show the first page as a cover (single page centered)
       showCover: true,
-      mobileScrollSupport: true,
+      // On mobile we handle scrolling/gestures ourselves; this avoids extra work.
+      mobileScrollSupport: false,
 
-      // Visual feel
-      maxShadowOpacity: 0.55,
+      // Visual feel (lighter on mobile for smoother flips)
+      maxShadowOpacity: mobile ? 0.28 : 0.5,
       drawShadow: true,
-      flippingTime: 900,
-      usePortrait: size.single,
+      flippingTime: mobile ? 650 : 850,
+      usePortrait: mobile,
       startZIndex: 30,
       autoSize: false,
       clickEventForward: true,
       useMouseEvents: true,
-      swipeDistance: 30,
-      showPageCorners: true,
+      swipeDistance: mobile ? 18 : 30,
+      showPageCorners: !mobile,
       disableFlipByClick: false
     });
 
@@ -237,12 +240,9 @@
       updateNav();
     });
 
-    pageFlip.on('changeState', () => {
-      // Could be used for subtle UI changes; not required.
-    });
-
     // Start at cover
     currentPageIndex = 0;
+    lastLayoutSingle = mobile;
     updateNav();
   }
 
@@ -409,14 +409,32 @@
   // RESIZE HANDLING
   // ------------------------------------------------------------
   let resizeTimer = null;
+  let lastLayoutSingle = null;
+
   function handleResize() {
     if (!isOpen || !pageFlip) return;
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       const current = pageFlip ? pageFlip.getCurrentPageIndex() : 0;
       const size = getBookSize();
+      const mobile = size.single;
 
-      // Re-init to apply new size/orientation cleanly
+      // If only the size changed (same layout mode), update in place (cheaper on mobile).
+      if (lastLayoutSingle === mobile && pageFlip) {
+        try {
+          pageFlip.updateFromHtml(document.querySelectorAll('.page'));
+          if (typeof pageFlip.update === 'function') {
+            pageFlip.update({ width: size.width, height: size.height, usePortrait: mobile });
+          }
+          currentPageIndex = pageFlip.getCurrentPageIndex();
+          updateNav();
+          return;
+        } catch (e) {
+          // fall through to full rebuild
+        }
+      }
+
+      // Full rebuild when layout mode changes (portrait <-> spread) or update fails
       try {
         pageFlip.destroy();
       } catch (e) { /* ignore */ }
@@ -433,17 +451,17 @@
         minHeight: 320,
         maxHeight: 2200,
         showCover: true,
-        mobileScrollSupport: true,
-        maxShadowOpacity: 0.55,
+        mobileScrollSupport: false,
+        maxShadowOpacity: mobile ? 0.28 : 0.5,
         drawShadow: true,
-        flippingTime: 900,
-        usePortrait: size.single,
+        flippingTime: mobile ? 650 : 850,
+        usePortrait: mobile,
         startZIndex: 30,
         autoSize: false,
         clickEventForward: true,
         useMouseEvents: true,
-        swipeDistance: 30,
-        showPageCorners: true,
+        swipeDistance: mobile ? 18 : 30,
+        showPageCorners: !mobile,
         disableFlipByClick: false,
         startPage: clamp(current, 0, totalPages - 1)
       });
@@ -466,6 +484,7 @@
         // ignore
       }
       currentPageIndex = target;
+      lastLayoutSingle = mobile;
       updateNav();
     }, 180);
   }
@@ -530,11 +549,14 @@
   // PRELOAD IMAGES (gentle, non-blocking)
   // ------------------------------------------------------------
   function preloadImages() {
-    // Preload the first few pages so opening feels instant
-    const toPreload = PAGES.slice(0, 4);
-    toPreload.forEach((p) => {
+    // Preload all pages (they're optimized) so flips don't stutter on mobile.
+    PAGES.forEach((p, i) => {
       const img = new Image();
       img.decoding = 'async';
+      // Eagerly warm the first two; let the rest load right after.
+      if (i < 2) {
+        img.loading = 'eager';
+      }
       img.src = p.src;
     });
   }
